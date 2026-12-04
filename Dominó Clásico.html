@@ -1,0 +1,1361 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dominó Clásico</title>
+    <!-- Favicon SVG embebido con temática de dominó y paleta dorada/borgoña -->
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='64' fill='%233d1519'/%3E%3Crect x='14' y='14' width='228' height='228' rx='52' fill='none' stroke='%23e5a853' stroke-width='7' opacity='.85'/%3E%3Cg transform='rotate(-14 128 128)'%3E%3Crect x='74' y='34' width='108' height='188' rx='22' fill='%23fdf3e7' stroke='%23e5a853' stroke-width='8'/%3E%3Cline x1='88' y1='128' x2='168' y2='128' stroke='%23c9863b' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='128' cy='81' r='13' fill='%23b91c1c'/%3E%3Ccircle cx='104' cy='154' r='11' fill='%23240a0e'/%3E%3Ccircle cx='152' cy='154' r='11' fill='%23240a0e'/%3E%3Ccircle cx='104' cy='192' r='11' fill='%23240a0e'/%3E%3Ccircle cx='152' cy='192' r='11' fill='%23240a0e'/%3E%3C/g%3E%3C/svg%3E"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+      rel="stylesheet"
+    />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap");
+
+      :root {
+        --color-bg-deep: #3b141a;
+        --color-bg-darker: #240a0e;
+        --color-surface-card: #522129;
+        --color-accent-gold: #e5a853;
+        --color-accent-saffron: #c9863b;
+        --color-text-primary: #fdf3e7;
+        --color-ivory: #fdf6ec;
+        --color-ivory-shadow: #e6d7c3;
+      }
+
+      body {
+        font-family: "Poppins", sans-serif;
+        background: #3b141a;
+        color: var(--color-text-primary);
+        user-select: none;
+        overflow-x: hidden;
+      }
+
+      /* Mesa de paño texturizada */
+      .felt-table {
+        background-image: radial-gradient(
+          rgba(229, 168, 83, 0.08) 1px,
+          transparent 0
+        );
+        background-size: 20px 20px;
+      }
+
+      /* Fichas de Dominó en Mano (Verticales) */
+      .domino-tile {
+        width: 54px;
+        height: 104px;
+        background: linear-gradient(145deg, #fffaf3 0%, #f3e4d0 100%);
+        border-radius: 10px;
+        border: 2px solid #d4b895;
+        box-shadow:
+          0 5px 12px rgba(0, 0, 0, 0.45),
+          inset 0 2px 0 rgba(255, 255, 255, 0.9),
+          inset 0 -3px 0 #cbb08e;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 5px;
+        cursor: pointer;
+        transition:
+          transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+          box-shadow 0.2s ease,
+          border-color 0.2s ease;
+        flex-shrink: 0;
+        position: relative;
+      }
+
+      @media (min-width: 768px) {
+        .domino-tile {
+          width: 62px;
+          height: 118px;
+          padding: 6px;
+        }
+      }
+
+      .domino-tile:hover:not(.disabled) {
+        transform: translateY(-10px) scale(1.04);
+        box-shadow: 0 12px 20px rgba(0, 0, 0, 0.55);
+        z-index: 20;
+      }
+
+      .domino-tile.selected {
+        transform: translateY(-18px) scale(1.07);
+        border-color: var(--color-accent-gold);
+        box-shadow:
+          0 0 0 3px var(--color-accent-gold),
+          0 15px 25px rgba(0, 0, 0, 0.65);
+        z-index: 30;
+      }
+
+      .domino-tile.playable {
+        border-color: #e5a853;
+      }
+
+      .domino-tile.disabled {
+        opacity: 0.62;
+        cursor: not-allowed;
+      }
+
+      /* Divisor central y pin metálico */
+      .tile-divider {
+        height: 2px;
+        background: linear-gradient(90deg, transparent, #8c6239, transparent);
+        position: relative;
+        margin: 2px 0;
+      }
+      .tile-divider::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 30% 30%, #f5d08a, #9e6b2b);
+        box-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+      }
+
+      /* Cuadrícula 3x3 para puntos (pips) */
+      .pip-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        grid-template-rows: repeat(3, 1fr);
+        width: 100%;
+        height: 44%;
+        place-items: center;
+        padding: 1px;
+      }
+
+      .pip {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #240a0e;
+        box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.6);
+      }
+
+      @media (min-width: 768px) {
+        .pip {
+          width: 8px;
+          height: 8px;
+        }
+      }
+
+      .pip.pip-red {
+        background: #b91c1c;
+      }
+
+      .pip.pip-gold {
+        background: #b45309;
+      }
+
+      /* Fichas de la CPU boca abajo */
+      .cpu-tile-back {
+        width: 34px;
+        height: 64px;
+        border-radius: 7px;
+        background: linear-gradient(135deg, #68252f 0%, #3b141a 100%);
+        border: 2px solid #e5a853;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.45);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+      }
+
+      .cpu-tile-back::after {
+        content: "❖";
+        color: rgba(229, 168, 83, 0.45);
+        font-size: 14px;
+      }
+
+      /* Fichas colocadas en la mesa */
+      .board-tile {
+        background: linear-gradient(145deg, #fffaf3 0%, #f0dfc8 100%);
+        border-radius: 8px;
+        border: 2px solid #c9a77c;
+        box-shadow:
+          0 4px 10px rgba(0, 0, 0, 0.45),
+          inset 0 1px 0 rgba(255, 255, 255, 0.9);
+        display: flex;
+        flex-shrink: 0;
+        animation: tilePopIn 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+
+      /* Ficha horizontal en mesa */
+      .board-tile.horizontal {
+        width: 84px;
+        height: 44px;
+        flex-direction: row;
+        padding: 3px;
+      }
+
+      .board-tile.horizontal .pip-grid {
+        width: 46%;
+        height: 100%;
+      }
+
+      .board-tile.horizontal .tile-divider {
+        width: 2px;
+        height: 100%;
+        margin: 0 2px;
+        background: linear-gradient(180deg, transparent, #8c6239, transparent);
+      }
+
+      /* Ficha doble (vertical en mesa) */
+      .board-tile.vertical {
+        width: 44px;
+        height: 84px;
+        flex-direction: column;
+        padding: 3px;
+      }
+
+      .board-tile.vertical .pip-grid {
+        width: 100%;
+        height: 46%;
+      }
+
+      .board-tile .pip {
+        width: 5.5px;
+        height: 5.5px;
+      }
+
+      /* Zona de drop interactiva en los extremos de la mesa */
+      .drop-zone {
+        min-width: 68px;
+        height: 68px;
+        border-radius: 12px;
+        border: 2px dashed #e5a853;
+        background: rgba(229, 168, 83, 0.14);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        animation: pulseBorder 1.6s infinite;
+        flex-shrink: 0;
+        padding: 4px 8px;
+      }
+
+      .drop-zone:hover {
+        background: rgba(229, 168, 83, 0.32);
+        transform: scale(1.06);
+      }
+
+      @keyframes pulseBorder {
+        0%,
+        100% {
+          box-shadow: 0 0 0 0 rgba(229, 168, 83, 0.45);
+        }
+        50% {
+          box-shadow: 0 0 0 8px rgba(229, 168, 83, 0);
+        }
+      }
+
+      @keyframes tilePopIn {
+        from {
+          opacity: 0;
+          transform: scale(0.75) translateY(-10px);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1) translateY(0);
+        }
+      }
+
+      /* Scrollbars elegantes */
+      .custom-scroll::-webkit-scrollbar {
+        height: 7px;
+      }
+      .custom-scroll::-webkit-scrollbar-track {
+        background: rgba(36, 10, 14, 0.45);
+        border-radius: 10px;
+      }
+      .custom-scroll::-webkit-scrollbar-thumb {
+        background: rgba(229, 168, 83, 0.45);
+        border-radius: 10px;
+      }
+    </style>
+  </head>
+  <body class="felt-table min-h-screen flex flex-col justify-between">
+    <!-- BARRA SUPERIOR: Título, Puntajes y Utilidades -->
+    <header
+      class="bg-[#240A0E]/85 backdrop-blur-md border-b border-[#E5A853]/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 z-40"
+    >
+      <div class="flex items-center gap-3">
+        <div
+          class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#E5A853] to-[#C9863B] flex items-center justify-center shadow-lg text-[#240A0E] font-extrabold text-lg"
+        >
+          <i class="fa-solid fa-dice-six"></i>
+        </div>
+        <div>
+          <h1
+            class="font-extrabold text-base md:text-lg tracking-wide text-[#E5A853] leading-tight"
+          >
+            DOMINÓ CLÁSICO
+          </h1>
+          <p
+            id="round-subtitle"
+            class="text-xs text-[#FDF3E7]/80 font-semibold"
+          >
+            Ronda 1 · Meta: 100 pts
+          </p>
+        </div>
+      </div>
+
+      <!-- Marcador Acumulado -->
+      <div
+        class="flex items-center gap-3 md:gap-6 bg-[#522129]/70 px-3.5 py-1.5 rounded-xl border border-[#E5A853]/25 text-xs md:text-sm"
+      >
+        <div class="flex items-center gap-2">
+          <span class="text-[#FDF3E7]/75">Tú:</span>
+          <span id="player-score" class="font-bold text-[#E5A853] text-base"
+            >0 pts</span
+          >
+        </div>
+        <div class="h-4 w-px bg-[#E5A853]/25"></div>
+        <div class="flex items-center gap-2">
+          <span class="text-[#FDF3E7]/75">CPU:</span>
+          <span id="cpu-score" class="font-bold text-[#C9863B] text-base"
+            >0 pts</span
+          >
+        </div>
+      </div>
+
+      <!-- Botones de Utilidad -->
+      <div class="flex items-center gap-2">
+        <button
+          onclick="toggleSound()"
+          id="sound-btn"
+          class="p-2 rounded-lg bg-[#522129] hover:bg-[#682a34] border border-[#E5A853]/20 text-[#FDF3E7] transition text-sm"
+          title="Activar/Silenciar Sonido"
+        >
+          <i class="fa-solid fa-volume-high"></i>
+        </button>
+        <button
+          onclick="openRulesModal()"
+          class="px-3 py-1.5 rounded-lg bg-[#C9863B] hover:bg-[#E5A853] text-[#240A0E] transition text-xs md:text-sm font-bold flex items-center gap-1.5 shadow"
+        >
+          <i class="fa-solid fa-book-open"></i>
+          <span class="hidden sm:inline">Reglas</span>
+        </button>
+        <button
+          onclick="resetMatch()"
+          class="px-3 py-1.5 rounded-lg bg-[#522129] hover:bg-[#732d38] border border-[#E5A853]/30 text-[#FDF3E7] transition text-xs md:text-sm font-semibold flex items-center gap-1.5 shadow"
+          title="Reiniciar Partida Completa"
+        >
+          <i class="fa-solid fa-rotate-right"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- ÁREA PRINCIPAL DE JUEGO -->
+    <main
+      class="flex-1 flex flex-col justify-between p-2 md:p-4 max-w-7xl w-full mx-auto gap-3"
+    >
+      <!-- ZONA SUPERIOR: Rival (CPU) -->
+      <section class="flex flex-col items-center gap-2">
+        <div class="flex items-center justify-between w-full max-w-4xl px-2">
+          <div
+            class="flex items-center gap-2 bg-[#522129]/80 px-3 py-1 rounded-full border border-[#E5A853]/20"
+          >
+            <i class="fa-solid fa-robot text-[#E5A853]"></i>
+            <span class="text-xs font-semibold text-[#FDF3E7]"
+              >Rival (CPU)</span
+            >
+            <span
+              id="cpu-tile-count"
+              class="bg-[#3B141A] text-[#E5A853] text-xs font-bold px-2 py-0.5 rounded-full border border-[#E5A853]/20"
+              >7 fichas</span
+            >
+          </div>
+          <div
+            id="turn-indicator"
+            class="px-3.5 py-1 rounded-full text-xs font-bold bg-[#E5A853] text-[#240A0E] shadow-md transition-all"
+          >
+            Tu turno
+          </div>
+        </div>
+
+        <!-- Fichas ocultas de la CPU -->
+        <div
+          id="cpu-hand"
+          class="flex justify-center gap-1.5 md:gap-2 py-1 min-h-[68px] items-center flex-wrap"
+        >
+          <!-- Generado dinámicamente -->
+        </div>
+      </section>
+
+      <!-- ZONA CENTRAL: Tablero de Juego (Cadena de Fichas) -->
+      <section class="flex-1 flex flex-col justify-center gap-2 my-1">
+        <!-- Indicadores de extremos abiertos -->
+        <div
+          class="flex items-center justify-between max-w-5xl w-full mx-auto px-3 text-xs text-[#FDF3E7]/80"
+        >
+          <div class="flex items-center gap-1.5">
+            <span
+              class="w-2.5 h-2.5 rounded-full bg-[#E5A853] inline-block"
+            ></span>
+            <span>Extremo Izquierdo:</span>
+            <strong id="left-end-label" class="text-[#E5A853] text-sm"
+              >-</strong
+            >
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span>Extremo Derecho:</span>
+            <strong id="right-end-label" class="text-[#E5A853] text-sm"
+              >-</strong
+            >
+            <span
+              class="w-2.5 h-2.5 rounded-full bg-[#E5A853] inline-block"
+            ></span>
+          </div>
+        </div>
+
+        <!-- Contenedor desplazable de la cadena de dominó -->
+        <div
+          id="board-scroll-container"
+          class="w-full max-w-6xl mx-auto bg-[#240A0E]/55 border-2 border-[#E5A853]/25 rounded-2xl p-4 min-h-[165px] md:min-h-[195px] flex items-center overflow-x-auto custom-scroll shadow-inner relative"
+        >
+          <div
+            id="board-chain"
+            class="flex items-center gap-1.5 mx-auto px-4 py-2"
+          >
+            <!-- Fichas jugadas y zonas de colocación -->
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL DE MENSAJES Y ACCIONES (Pozo / Pasar / Jugar) -->
+      <section
+        class="flex flex-col md:flex-row items-center justify-between gap-3 max-w-5xl w-full mx-auto bg-[#522129]/85 border border-[#E5A853]/30 rounded-2xl px-4 py-3 shadow-xl"
+      >
+        <div
+          id="game-message"
+          class="text-xs md:text-sm text-[#FDF3E7] text-center md:text-left flex-1"
+        >
+          ¡Bienvenido al Dominó! Selecciona una ficha para comenzar.
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <!-- Botón de Pozo (Robar ficha) -->
+          <button
+            id="btn-boneyard"
+            onclick="drawFromBoneyard()"
+            class="px-4 py-2 rounded-xl bg-gradient-to-r from-[#E5A853] to-[#C9863B] hover:brightness-110 disabled:opacity-40 disabled:pointer-events-none text-[#240A0E] font-bold text-xs md:text-sm shadow-lg transition flex items-center gap-2"
+          >
+            <i class="fa-solid fa-layer-group"></i>
+            <span>Robar del Pozo (<span id="boneyard-count">14</span>)</span>
+          </button>
+
+          <!-- Botón Pasar Turno (solo cuando el pozo está vacío y no hay jugadas) -->
+          <button
+            id="btn-pass"
+            onclick="passTurn()"
+            disabled
+            class="px-4 py-2 rounded-xl bg-[#3B141A] hover:bg-[#692b35] disabled:opacity-40 disabled:pointer-events-none border border-[#E5A853]/35 text-[#FDF3E7] font-bold text-xs md:text-sm shadow transition flex items-center gap-1.5"
+          >
+            <i class="fa-solid fa-forward"></i> Pasar
+          </button>
+        </div>
+      </section>
+
+      <!-- ZONA INFERIOR: Mano del Jugador -->
+      <section class="flex flex-col items-center">
+        <div
+          class="w-full max-w-5xl bg-[#522129]/80 backdrop-blur-sm rounded-2xl p-3 border border-[#E5A853]/30 shadow-2xl"
+        >
+          <div class="flex justify-between items-center mb-2 px-1">
+            <span class="text-xs font-semibold text-[#FDF3E7]/85">
+              Tus Fichas (<span id="player-tile-count">7</span>) ·
+              <span class="text-[#E5A853]"
+                ><span id="player-hand-pips">0</span> pts en mano</span
+              >
+            </span>
+            <span id="action-hint" class="text-xs text-[#E5A853] font-medium">
+              Haz clic en una ficha iluminada para jugarla
+            </span>
+          </div>
+
+          <div
+            id="player-hand"
+            class="flex items-center justify-start sm:justify-center gap-2 md:gap-3 overflow-x-auto custom-scroll pt-4 pb-2 px-2 min-h-[135px]"
+          >
+            <!-- Fichas del jugador -->
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- MODAL DE REGLAS DEL DOMINÓ -->
+    <div
+      id="rules-modal"
+      class="fixed inset-0 bg-[#240A0E]/85 backdrop-blur-sm hidden items-center justify-center z-50 p-4"
+    >
+      <div
+        class="bg-[#3B141A] border border-[#E5A853]/35 rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[85vh] overflow-y-auto"
+      >
+        <div
+          class="flex justify-between items-center border-b border-[#E5A853]/20 pb-3 mb-4"
+        >
+          <h2 class="text-xl font-bold text-[#E5A853]">
+            <i class="fa-solid fa-book-open mr-2"></i>Reglas del Dominó Clásico
+          </h2>
+          <button
+            onclick="closeRulesModal()"
+            class="text-[#FDF3E7]/70 hover:text-[#E5A853] text-xl"
+          >
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <div class="space-y-3 text-sm text-[#FDF3E7]/85 leading-relaxed">
+          <p>
+            <strong class="text-[#FDF3E7]">Objetivo:</strong> Ser el primero en
+            alcanzar <strong class="text-[#E5A853]">100 puntos</strong> ganando
+            rondas individuales.
+          </p>
+          <ul class="list-disc list-inside space-y-1.5 text-xs text-[#FDF3E7]/90">
+            <li>
+              <strong>Inicio:</strong> Se reparten 7 fichas a cada jugador de un
+              juego estándar de 28 fichas (doble blanca a doble seis). Las 14
+              restantes quedan en el <strong>Pozo</strong>.
+            </li>
+            <li>
+              <strong>Salida:</strong> Inicia quien posea el doble más alto (ej.
+              6-6). Si nadie tiene dobles, sale la ficha de mayor puntuación.
+            </li>
+            <li>
+              <strong>Colocación:</strong> Conecta una ficha de tu mano con uno
+              de los dos extremos abiertos de la mesa que tenga el mismo número.
+              Las fichas dobles se colocan de forma transversal.
+            </li>
+            <li>
+              <strong>Pozo y Pase:</strong> Si no tienes ninguna ficha jugable,
+              debes <strong>robar del pozo</strong> hasta obtener una ficha que
+              sirva. Solo puedes <strong>pasar</strong> si el pozo está vacío.
+            </li>
+            <li>
+              <strong>Fin de Ronda y Puntaje:</strong> Gana la ronda quien
+              coloque su última ficha ("Dominó") y suma todos los puntos de las
+              fichas que le quedaron al rival. Si el juego se tranca (ninguno
+              puede mover y el pozo está vacío), gana quien tenga
+              <strong>menos puntos</strong> en la mano, sumando la diferencia.
+            </li>
+          </ul>
+        </div>
+        <div class="mt-5 text-right">
+          <button
+            onclick="closeRulesModal()"
+            class="px-5 py-2 rounded-xl bg-gradient-to-r from-[#E5A853] to-[#C9863B] hover:brightness-110 text-[#240A0E] font-bold text-sm"
+          >
+            ¡Entendido!
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE FIN DE RONDA / PARTIDA -->
+    <div
+      id="round-end-modal"
+      class="fixed inset-0 bg-[#240A0E]/85 backdrop-blur-md hidden items-center justify-center z-50 p-4"
+    >
+      <div
+        class="bg-[#3B141A] border border-[#E5A853]/40 rounded-2xl max-w-md w-full p-6 shadow-2xl text-center"
+      >
+        <div
+          class="w-16 h-16 rounded-full bg-[#522129] border border-[#E5A853]/40 text-[#E5A853] flex items-center justify-center mx-auto text-3xl mb-3"
+        >
+          <i class="fa-solid fa-trophy"></i>
+        </div>
+        <h2
+          id="round-end-title"
+          class="text-2xl font-extrabold text-[#FDF3E7] mb-1"
+        >
+          ¡Ronda Terminada!
+        </h2>
+        <p id="round-end-subtitle" class="text-sm text-[#FDF3E7]/80 mb-4">
+          Detalle de la ronda.
+        </p>
+
+        <div
+          class="bg-[#522129] rounded-xl p-4 mb-5 border border-[#E5A853]/20 space-y-2 text-sm"
+        >
+          <div class="flex justify-between">
+            <span class="text-[#FDF3E7]/80">Puntos ganados en ronda:</span>
+            <span id="round-points-awarded" class="font-bold text-[#E5A853]"
+              >+0 pts</span
+            >
+          </div>
+          <div class="flex justify-between text-xs text-[#FDF3E7]/70">
+            <span>Fichas sobrantes (Tú / CPU):</span>
+            <span id="round-remaining-pips">0 pts / 0 pts</span>
+          </div>
+          <div
+            class="border-t border-[#E5A853]/20 pt-2 flex justify-between font-bold text-base text-[#FDF3E7]"
+          >
+            <span>Marcador Total:</span>
+            <span>
+              Tú <span id="modal-total-player" class="text-[#E5A853]">0</span>
+              - <span id="modal-total-cpu" class="text-[#C9863B]">0</span> CPU
+            </span>
+          </div>
+        </div>
+
+        <button
+          id="next-round-btn"
+          onclick="nextRound()"
+          class="w-full py-3 rounded-xl bg-gradient-to-r from-[#E5A853] to-[#C9863B] hover:brightness-110 text-[#240A0E] font-extrabold text-base shadow-lg transition"
+        >
+          Siguiente Ronda <i class="fa-solid fa-arrow-right ml-1"></i>
+        </button>
+      </div>
+    </div>
+
+    <script>
+      /* ==========================================================================
+         CONFIGURACIÓN Y ESTADO DEL JUEGO DE DOMINÓ
+         ========================================================================== */
+      const TARGET_SCORE = 100;
+
+      // Posiciones de pips en cuadrícula 3x3 (índices 0..8)
+      const PIP_PATTERNS = {
+        0: [],
+        1: [4],
+        2: [0, 8],
+        3: [0, 4, 8],
+        4: [0, 2, 6, 8],
+        5: [0, 2, 4, 6, 8],
+        6: [0, 2, 3, 5, 6, 8],
+      };
+
+      let state = {
+        roundNumber: 1,
+        boneyard: [], // Pozo de fichas disponibles
+        playerHand: [],
+        cpuHand: [],
+        board: [], // Array de { uid, left, right, isDouble }
+        leftEnd: null,
+        rightEnd: null,
+        selectedTileUid: null,
+        turn: "player", // 'player' | 'cpu'
+        consecutivePasses: 0,
+        playerScore: 0,
+        cpuScore: 0,
+        soundEnabled: true,
+        roundOver: false,
+      };
+
+      /* ==========================================================================
+         SISTEMA DE SONIDO CON TONE.JS (Sin archivos externos)
+         ========================================================================== */
+      let synth = null;
+      function playSound(type) {
+        if (!state.soundEnabled) return;
+        try {
+          if (!synth) {
+            synth = new Tone.PolySynth(Tone.Synth).toDestination();
+            synth.volume.value = -8;
+          }
+          if (Tone.context.state !== "running") Tone.start();
+
+          if (type === "place") synth.triggerAttackRelease("D4", "32n");
+          if (type === "select") synth.triggerAttackRelease("G5", "64n");
+          if (type === "draw") synth.triggerAttackRelease("A4", "32n");
+          if (type === "pass") synth.triggerAttackRelease("E3", "16n");
+          if (type === "win")
+            synth.triggerAttackRelease(["C5", "E5", "G5", "C6"], "8n");
+          if (type === "error") synth.triggerAttackRelease("F3", "16n");
+        } catch (e) {
+          /* Ignorar bloqueo de audio inicial */
+        }
+      }
+
+      function toggleSound() {
+        state.soundEnabled = !state.soundEnabled;
+        const icon = document.querySelector("#sound-btn i");
+        icon.className = state.soundEnabled
+          ? "fa-solid fa-volume-high text-[#FDF3E7]"
+          : "fa-solid fa-volume-xmark text-[#C9863B]";
+      }
+
+      /* ==========================================================================
+         CREACIÓN DE FICHAS Y REPARTO INICIAL
+         ========================================================================== */
+      function createDominoSet() {
+        const tiles = [];
+        let uid = 1;
+        for (let i = 0; i <= 6; i++) {
+          for (let j = i; j <= 6; j++) {
+            tiles.push({
+              uid: uid++,
+              a: i,
+              b: j,
+              isDouble: i === j,
+              pips: i + j,
+            });
+          }
+        }
+        return shuffle(tiles);
+      }
+
+      function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+      }
+
+      function startRound() {
+        const fullSet = createDominoSet();
+        state.playerHand = fullSet.slice(0, 7);
+        state.cpuHand = fullSet.slice(7, 14);
+        state.boneyard = fullSet.slice(14);
+        state.board = [];
+        state.leftEnd = null;
+        state.rightEnd = null;
+        state.selectedTileUid = null;
+        state.consecutivePasses = 0;
+        state.roundOver = false;
+
+        // Determinar quién tiene la salida (doble más alto o ficha más alta)
+        const starter = determineStartingPlayer();
+        state.turn = starter.who;
+
+        updateUI();
+
+        if (state.turn === "player") {
+          setMessage(
+            `<strong>Ronda ${state.roundNumber}:</strong> Tienes la salida (${starter.tile.a}-${starter.tile.b}). Haz clic en una ficha para iniciar.`,
+          );
+        } else {
+          setMessage(
+            `<strong>Ronda ${state.roundNumber}:</strong> La CPU tiene la salida (${starter.tile.a}-${starter.tile.b})...`,
+          );
+          setTimeout(cpuTurn, 950);
+        }
+      }
+
+      function determineStartingPlayer() {
+        // Buscar el doble más alto de 6-6 a 0-0
+        for (let d = 6; d >= 0; d--) {
+          const pTile = state.playerHand.find((t) => t.a === d && t.b === d);
+          if (pTile) return { who: "player", tile: pTile };
+          const cTile = state.cpuHand.find((t) => t.a === d && t.b === d);
+          if (cTile) return { who: "cpu", tile: cTile };
+        }
+        // Si nadie tiene dobles, gana la ficha con mayor suma de puntos
+        const pMax = [...state.playerHand].sort((x, y) => y.pips - x.pips)[0];
+        const cMax = [...state.cpuHand].sort((x, y) => y.pips - x.pips)[0];
+        return pMax.pips >= cMax.pips
+          ? { who: "player", tile: pMax }
+          : { who: "cpu", tile: cMax };
+      }
+
+      /* ==========================================================================
+         RENDERIZADO DE FICHAS Y PUNTOS (PIPS)
+         ========================================================================== */
+      function renderPipGridHTML(value) {
+        const activeIndices = PIP_PATTERNS[value] || [];
+        // Color distintivo para el 6 (rojo) y el 1 (dorado) como en fichas tradicionales
+        const colorClass =
+          value === 6 ? "pip-red" : value === 1 ? "pip-gold" : "";
+        let cells = "";
+        for (let idx = 0; idx < 9; idx++) {
+          if (activeIndices.includes(idx)) {
+            cells += `<span class="pip ${colorClass}"></span>`;
+          } else {
+            cells += `<span></span>`;
+          }
+        }
+        return `<div class="pip-grid">${cells}</div>`;
+      }
+
+      function createHandTileHTML(tile, isPlayable, isSelected) {
+        const playableClass = isPlayable ? "playable" : "disabled";
+        const selectedClass = isSelected ? "selected" : "";
+        return `
+          <div onclick="handlePlayerTileClick(${tile.uid})"
+               title="Ficha [${tile.a} | ${tile.b}]"
+               class="domino-tile ${playableClass} ${selectedClass}">
+            ${renderPipGridHTML(tile.a)}
+            <div class="tile-divider"></div>
+            ${renderPipGridHTML(tile.b)}
+          </div>
+        `;
+      }
+
+      function createBoardTileHTML(entry) {
+        const orientation = entry.isDouble ? "vertical" : "horizontal";
+        return `
+          <div class="board-tile ${orientation}" title="[${entry.left} | ${entry.right}]">
+            ${renderPipGridHTML(entry.left)}
+            <div class="tile-divider"></div>
+            ${renderPipGridHTML(entry.right)}
+          </div>
+        `;
+      }
+
+      /* ==========================================================================
+         LÓGICA DE VALIDACIÓN Y JUGABILIDAD
+         ========================================================================== */
+      function canTilePlayOnSide(tile, side) {
+        if (state.board.length === 0) return true;
+        const target = side === "left" ? state.leftEnd : state.rightEnd;
+        return tile.a === target || tile.b === target;
+      }
+
+      function isTilePlayable(tile) {
+        if (state.board.length === 0) return true;
+        return (
+          canTilePlayOnSide(tile, "left") || canTilePlayOnSide(tile, "right")
+        );
+      }
+
+      function getPlayableTiles(hand) {
+        return hand.filter((tile) => isTilePlayable(tile));
+      }
+
+      function handlePlayerTileClick(uid) {
+        if (state.turn !== "player" || state.roundOver) return;
+
+        const tile = state.playerHand.find((t) => t.uid === uid);
+        if (!tile) return;
+
+        if (!isTilePlayable(tile)) {
+          setMessage(
+            `⚠️ La ficha <strong>[${tile.a}|${tile.b}]</strong> no coincide con los extremos (${state.leftEnd} o ${state.rightEnd}).`,
+          );
+          playSound("error");
+          return;
+        }
+
+        // Si el tablero está vacío, colocar directamente
+        if (state.board.length === 0) {
+          placeTile("player", tile, "left");
+          return;
+        }
+
+        const fitsLeft = canTilePlayOnSide(tile, "left");
+        const fitsRight = canTilePlayOnSide(tile, "right");
+
+        // Si solo encaja en un lado (o ambos extremos tienen el mismo número), jugar automáticamente
+        if (fitsLeft && !fitsRight) {
+          placeTile("player", tile, "left");
+        } else if (fitsRight && !fitsLeft) {
+          placeTile("player", tile, "right");
+        } else if (state.leftEnd === state.rightEnd) {
+          placeTile("player", tile, "right");
+        } else {
+          // Encaja en ambos extremos distintos: permitir al usuario elegir en el tablero
+          state.selectedTileUid =
+            state.selectedTileUid === uid ? null : uid;
+          playSound("select");
+          updateUI();
+          if (state.selectedTileUid) {
+            setMessage(
+              `Ficha <strong>[${tile.a}|${tile.b}]</strong> seleccionada. Haz clic en el extremo <strong>Izquierdo (${state.leftEnd})</strong> o <strong>Derecho (${state.rightEnd})</strong> del tablero.`,
+            );
+          }
+        }
+      }
+
+      function playSelectedOnSide(side) {
+        if (state.turn !== "player" || !state.selectedTileUid) return;
+        const tile = state.playerHand.find(
+          (t) => t.uid === state.selectedTileUid,
+        );
+        if (!tile || !canTilePlayOnSide(tile, side)) return;
+        placeTile("player", tile, side);
+      }
+
+      function placeTile(who, tile, side) {
+        // Quitar ficha de la mano correspondiente
+        if (who === "player") {
+          state.playerHand = state.playerHand.filter((t) => t.uid !== tile.uid);
+          state.selectedTileUid = null;
+        } else {
+          state.cpuHand = state.cpuHand.filter((t) => t.uid !== tile.uid);
+        }
+
+        state.consecutivePasses = 0;
+
+        if (state.board.length === 0) {
+          state.board.push({
+            uid: tile.uid,
+            left: tile.a,
+            right: tile.b,
+            isDouble: tile.isDouble,
+          });
+          state.leftEnd = tile.a;
+          state.rightEnd = tile.b;
+        } else if (side === "left") {
+          // El lado derecho de la nueva ficha debe tocar el extremo izquierdo actual
+          const matchLeft =
+            tile.b === state.leftEnd
+              ? { left: tile.a, right: tile.b }
+              : { left: tile.b, right: tile.a };
+          state.board.unshift({
+            uid: tile.uid,
+            left: matchLeft.left,
+            right: matchLeft.right,
+            isDouble: tile.isDouble,
+          });
+          state.leftEnd = matchLeft.left;
+        } else {
+          // El lado izquierdo de la nueva ficha debe tocar el extremo derecho actual
+          const matchRight =
+            tile.a === state.rightEnd
+              ? { left: tile.a, right: tile.b }
+              : { left: tile.b, right: tile.a };
+          state.board.push({
+            uid: tile.uid,
+            left: matchRight.left,
+            right: matchRight.right,
+            isDouble: tile.isDouble,
+          });
+          state.rightEnd = matchRight.right;
+        }
+
+        playSound("place");
+        updateUI();
+        centerBoardScroll(side);
+
+        // Verificar si quien jugó se quedó sin fichas ("¡Dominó!")
+        if (who === "player" && state.playerHand.length === 0) {
+          endRound("domino", "player");
+          return;
+        }
+        if (who === "cpu" && state.cpuHand.length === 0) {
+          endRound("domino", "cpu");
+          return;
+        }
+
+        // Cambiar turno
+        state.turn = who === "player" ? "cpu" : "player";
+        updateUI();
+
+        if (state.turn === "cpu") {
+          setMessage("🤖 Turno de la CPU...");
+          setTimeout(cpuTurn, 850);
+        } else {
+          checkPlayerTurnState();
+        }
+      }
+
+      function checkPlayerTurnState() {
+        const playable = getPlayableTiles(state.playerHand);
+        if (playable.length > 0) {
+          setMessage(
+            `¡Tu turno! Puedes jugar en el extremo <strong>${state.leftEnd}</strong> o <strong>${state.rightEnd}</strong>.`,
+          );
+        } else if (state.boneyard.length > 0) {
+          setMessage(
+            `No tienes fichas para jugar. Pulsa <strong>"Robar del Pozo"</strong> hasta encontrar una ficha válida.`,
+          );
+        } else {
+          setMessage(
+            `No tienes jugadas y el pozo está vacío. Debes pulsar <strong>"Pasar"</strong>.`,
+          );
+        }
+      }
+
+      /* ==========================================================================
+         POZO (BONEYARD) Y PASE DE TURNO
+         ========================================================================== */
+      function drawFromBoneyard() {
+        if (state.turn !== "player" || state.roundOver) return;
+        const playable = getPlayableTiles(state.playerHand);
+        if (playable.length > 0) {
+          setMessage(
+            "ℹ️ Ya tienes al menos una ficha jugable en tu mano. No necesitas robar.",
+          );
+          playSound("error");
+          return;
+        }
+        if (state.boneyard.length === 0) return;
+
+        const drawn = state.boneyard.pop();
+        state.playerHand.push(drawn);
+        playSound("draw");
+        updateUI();
+
+        if (isTilePlayable(drawn)) {
+          setMessage(
+            `Robaste <strong>[${drawn.a}|${drawn.b}]</strong> y ¡sí encaja! Haz clic en ella para jugarla.`,
+          );
+        } else if (state.boneyard.length > 0) {
+          setMessage(
+            `Robaste <strong>[${drawn.a}|${drawn.b}]</strong>, pero aún no encaja. Sigue robando del pozo.`,
+          );
+        } else {
+          setMessage(
+            `Robaste la última ficha del pozo <strong>[${drawn.a}|${drawn.b}]</strong> y no encaja. Pulsa <strong>"Pasar"</strong>.`,
+          );
+        }
+      }
+
+      function passTurn() {
+        if (state.turn !== "player" || state.roundOver) return;
+        if (
+          getPlayableTiles(state.playerHand).length > 0 ||
+          state.boneyard.length > 0
+        ) {
+          playSound("error");
+          return;
+        }
+
+        state.consecutivePasses++;
+        playSound("pass");
+
+        if (state.consecutivePasses >= 2) {
+          endRound("blocked", null);
+          return;
+        }
+
+        state.turn = "cpu";
+        updateUI();
+        setMessage("Pasaste tu turno. Turno de la CPU...");
+        setTimeout(cpuTurn, 850);
+      }
+
+      /* ==========================================================================
+         INTELIGENCIA ARTIFICIAL DE LA CPU
+         ========================================================================== */
+      function cpuTurn() {
+        if (state.turn !== "cpu" || state.roundOver) return;
+
+        let playable = getPlayableTiles(state.cpuHand);
+
+        // Si la CPU no tiene jugadas, roba del pozo hasta encontrar una o vaciarlo
+        if (playable.length === 0 && state.boneyard.length > 0) {
+          const drawn = state.boneyard.pop();
+          state.cpuHand.push(drawn);
+          playSound("draw");
+          updateUI();
+          setMessage("🤖 La CPU robó una ficha del pozo...");
+          setTimeout(cpuTurn, 700);
+          return;
+        }
+
+        // Si sigue sin jugadas y el pozo está vacío, la CPU pasa
+        if (playable.length === 0) {
+          state.consecutivePasses++;
+          playSound("pass");
+          if (state.consecutivePasses >= 2) {
+            endRound("blocked", null);
+            return;
+          }
+          state.turn = "player";
+          updateUI();
+          setMessage("🤖 La CPU no tiene jugadas y pasó su turno. ¡Te toca!");
+          checkPlayerTurnState();
+          return;
+        }
+
+        // Elegir la mejor jugada (priorizar dobles y fichas de mayor puntaje)
+        playable.sort((x, y) => {
+          const scoreX = x.pips + (x.isDouble ? 8 : 0);
+          const scoreY = y.pips + (y.isDouble ? 8 : 0);
+          return scoreY - scoreX;
+        });
+
+        const chosen = playable[0];
+        let side = "right";
+        if (state.board.length > 0) {
+          const fitsLeft = canTilePlayOnSide(chosen, "left");
+          const fitsRight = canTilePlayOnSide(chosen, "right");
+          if (fitsLeft && !fitsRight) side = "left";
+          else if (fitsRight && !fitsLeft) side = "right";
+          else {
+            // Elegir el extremo que deje un número del cual la CPU tenga más copias
+            const leftCount = state.cpuHand.filter(
+              (t) => t.uid !== chosen.uid && (t.a === chosen.a || t.b === chosen.a),
+            ).length;
+            const rightCount = state.cpuHand.filter(
+              (t) => t.uid !== chosen.uid && (t.a === chosen.b || t.b === chosen.b),
+            ).length;
+            side = leftCount >= rightCount ? "left" : "right";
+          }
+        }
+
+        placeTile("cpu", chosen, side);
+      }
+
+      /* ==========================================================================
+         FIN DE RONDA Y CÁLCULO DE PUNTAJES
+         ========================================================================== */
+      function sumHandPips(hand) {
+        return hand.reduce((total, tile) => total + tile.pips, 0);
+      }
+
+      function endRound(reason, winner) {
+        state.roundOver = true;
+        playSound("win");
+
+        const playerPips = sumHandPips(state.playerHand);
+        const cpuPips = sumHandPips(state.cpuHand);
+        let roundWinner = winner;
+        let pointsAwarded = 0;
+        let titleText = "";
+        let subtitleText = "";
+
+        if (reason === "domino") {
+          if (winner === "player") {
+            pointsAwarded = cpuPips;
+            state.playerScore += pointsAwarded;
+            titleText = "¡DOMINÓ! Ganaste la Ronda";
+            subtitleText = `Te quedaste sin fichas y sumas los ${cpuPips} puntos restantes de la CPU.`;
+          } else {
+            pointsAwarded = playerPips;
+            state.cpuScore += pointsAwarded;
+            titleText = "La CPU hizo Dominó";
+            subtitleText = `La CPU colocó todas sus fichas y suma tus ${playerPips} puntos sobrantes.`;
+          }
+        } else {
+          // Juego trancado (cierre)
+          if (playerPips < cpuPips) {
+            roundWinner = "player";
+            pointsAwarded = cpuPips - playerPips;
+            state.playerScore += pointsAwarded;
+            titleText = "¡Juego Trancado! Ganaste por Menor Puntaje";
+            subtitleText = `Tienes ${playerPips} pts frente a ${cpuPips} pts de la CPU. Sumas la diferencia.`;
+          } else if (cpuPips < playerPips) {
+            roundWinner = "cpu";
+            pointsAwarded = playerPips - cpuPips;
+            state.cpuScore += pointsAwarded;
+            titleText = "¡Juego Trancado! Ganó la CPU";
+            subtitleText = `La CPU tiene ${cpuPips} pts frente a tus ${playerPips} pts y suma la diferencia.`;
+          } else {
+            roundWinner = "tie";
+            pointsAwarded = 0;
+            titleText = "¡Juego Trancado en Empate!";
+            subtitleText = `Ambos quedaron con exactamente ${playerPips} puntos en mano.`;
+          }
+        }
+
+        updateUI();
+
+        // Actualizar modal
+        document.getElementById("round-end-title").textContent = titleText;
+        document.getElementById("round-end-subtitle").textContent =
+          subtitleText;
+        document.getElementById("round-points-awarded").textContent =
+          roundWinner === "tie"
+            ? "0 pts (Empate)"
+            : `+${pointsAwarded} pts (${roundWinner === "player" ? "Tú" : "CPU"})`;
+        document.getElementById("round-remaining-pips").textContent =
+          `${playerPips} pts / ${cpuPips} pts`;
+        document.getElementById("modal-total-player").textContent =
+          state.playerScore;
+        document.getElementById("modal-total-cpu").textContent = state.cpuScore;
+
+        const nextBtn = document.getElementById("next-round-btn");
+        if (
+          state.playerScore >= TARGET_SCORE ||
+          state.cpuScore >= TARGET_SCORE
+        ) {
+          const matchWin = state.playerScore >= TARGET_SCORE;
+          document.getElementById("round-end-title").textContent = matchWin
+            ? "🏆 ¡CAMPEÓN DE LA PARTIDA!"
+            : "🤖 La CPU Ganó la Partida";
+          document.getElementById("round-end-subtitle").textContent = matchWin
+            ? `Alcanzaste los ${state.playerScore} puntos y ganaste el encuentro.`
+            : `La CPU alcanzó ${state.cpuScore} puntos primero.`;
+          nextBtn.innerHTML =
+            'Nueva Partida <i class="fa-solid fa-rotate-right ml-1"></i>';
+        } else {
+          nextBtn.innerHTML =
+            'Siguiente Ronda <i class="fa-solid fa-arrow-right ml-1"></i>';
+        }
+
+        const modal = document.getElementById("round-end-modal");
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      function nextRound() {
+        const modal = document.getElementById("round-end-modal");
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+
+        if (
+          state.playerScore >= TARGET_SCORE ||
+          state.cpuScore >= TARGET_SCORE
+        ) {
+          resetMatch();
+        } else {
+          state.roundNumber++;
+          startRound();
+        }
+      }
+
+      function resetMatch() {
+        state.roundNumber = 1;
+        state.playerScore = 0;
+        state.cpuScore = 0;
+        startRound();
+      }
+
+      /* ==========================================================================
+         ACTUALIZACIÓN DE INTERFAZ Y CONTROLES DEL DOM
+         ========================================================================== */
+      function setMessage(html) {
+        document.getElementById("game-message").innerHTML = html;
+      }
+
+      function centerBoardScroll(side) {
+        const container = document.getElementById("board-scroll-container");
+        if (!container) return;
+        if (side === "left") {
+          container.scrollTo({ left: 0, behavior: "smooth" });
+        } else {
+          container.scrollTo({
+            left: container.scrollWidth,
+            behavior: "smooth",
+          });
+        }
+      }
+
+      function updateUI() {
+        document.getElementById("round-subtitle").textContent =
+          `Ronda ${state.roundNumber} · Meta: ${TARGET_SCORE} pts`;
+        document.getElementById("player-score").textContent =
+          `${state.playerScore} pts`;
+        document.getElementById("cpu-score").textContent =
+          `${state.cpuScore} pts`;
+        document.getElementById("boneyard-count").textContent =
+          state.boneyard.length;
+
+        // Extremos del tablero
+        document.getElementById("left-end-label").textContent =
+          state.leftEnd !== null ? state.leftEnd : "-";
+        document.getElementById("right-end-label").textContent =
+          state.rightEnd !== null ? state.rightEnd : "-";
+
+        // Indicador de turno
+        const turnBadge = document.getElementById("turn-indicator");
+        if (state.turn === "player") {
+          turnBadge.className =
+            "px-3.5 py-1 rounded-full text-xs font-bold bg-[#E5A853] text-[#240A0E] shadow-md";
+          turnBadge.textContent = "Tu turno";
+        } else {
+          turnBadge.className =
+            "px-3.5 py-1 rounded-full text-xs font-bold bg-[#C9863B] text-[#FDF3E7] shadow-md";
+          turnBadge.textContent = "Turno de la CPU...";
+        }
+
+        // Fichas de la CPU
+        const cpuHandDiv = document.getElementById("cpu-hand");
+        cpuHandDiv.innerHTML = state.cpuHand
+          .map(() => `<div class="cpu-tile-back"></div>`)
+          .join("");
+        document.getElementById("cpu-tile-count").textContent =
+          `${state.cpuHand.length} fichas`;
+
+        // Renderizar Tablero (Cadena de fichas + Zonas de colocación si hay ficha ambigua seleccionada)
+        const boardChain = document.getElementById("board-chain");
+        if (state.board.length === 0) {
+          boardChain.innerHTML = `
+            <div class="text-xs md:text-sm text-[#FDF3E7]/50 italic py-6 px-4 text-center">
+              La mesa está lista. Juega la primera ficha para abrir la partida.
+            </div>
+          `;
+        } else {
+          const selectedTile = state.playerHand.find(
+            (t) => t.uid === state.selectedTileUid,
+          );
+          const showLeftDrop =
+            state.turn === "player" &&
+            selectedTile &&
+            canTilePlayOnSide(selectedTile, "left");
+          const showRightDrop =
+            state.turn === "player" &&
+            selectedTile &&
+            canTilePlayOnSide(selectedTile, "right");
+
+          const leftDropHTML = showLeftDrop
+            ? `<div onclick="playSelectedOnSide('left')" class="drop-zone" title="Colocar a la izquierda">
+                 <span class="text-[10px] uppercase font-bold text-[#E5A853]">Izquierda</span>
+                 <span class="text-sm font-extrabold text-[#FDF3E7]">(${state.leftEnd})</span>
+               </div>`
+            : "";
+
+          const rightDropHTML = showRightDrop
+            ? `<div onclick="playSelectedOnSide('right')" class="drop-zone" title="Colocar a la derecha">
+                 <span class="text-[10px] uppercase font-bold text-[#E5A853]">Derecha</span>
+                 <span class="text-sm font-extrabold text-[#FDF3E7]">(${state.rightEnd})</span>
+               </div>`
+            : "";
+
+          boardChain.innerHTML =
+            leftDropHTML +
+            state.board.map((entry) => createBoardTileHTML(entry)).join("") +
+            rightDropHTML;
+        }
+
+        // Mano del Jugador
+        const playerHandDiv = document.getElementById("player-hand");
+        const playableTiles = getPlayableTiles(state.playerHand);
+        const playableUids = new Set(playableTiles.map((t) => t.uid));
+
+        playerHandDiv.innerHTML = state.playerHand
+          .map((tile) =>
+            createHandTileHTML(
+              tile,
+              state.turn === "player" && playableUids.has(tile.uid),
+              state.selectedTileUid === tile.uid,
+            ),
+          )
+          .join("");
+
+        document.getElementById("player-tile-count").textContent =
+          state.playerHand.length;
+        document.getElementById("player-hand-pips").textContent = sumHandPips(
+          state.playerHand,
+        );
+
+        // Estado de botones Pozo y Pasar
+        const btnBoneyard = document.getElementById("btn-boneyard");
+        const btnPass = document.getElementById("btn-pass");
+
+        const mustDraw =
+          state.turn === "player" &&
+          !state.roundOver &&
+          playableTiles.length === 0 &&
+          state.boneyard.length > 0;
+        const mustPass =
+          state.turn === "player" &&
+          !state.roundOver &&
+          playableTiles.length === 0 &&
+          state.boneyard.length === 0;
+
+        btnBoneyard.disabled = !mustDraw;
+        btnPass.disabled = !mustPass;
+      }
+
+      function openRulesModal() {
+        const modal = document.getElementById("rules-modal");
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      function closeRulesModal() {
+        const modal = document.getElementById("rules-modal");
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+
+      window.onload = startRound;
+    </script>
+  </body>
+</html>
